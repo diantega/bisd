@@ -176,8 +176,8 @@
     <div class="sidebar-brand">
       <div class="brand-icon"><i class="bi bi-journal-bookmark-fill"></i></div>
       <div class="overflow-hidden">
-        <div class="fw-bold text-white text-truncate" id="sidebarSchoolName">BISDl</div>
-        <div class="small text-secondary text-truncate" id="sidebarYearInfo">TP 2026/2027</div>
+        <div class="fw-bold text-white text-truncate" id="sidebarSchoolName">BISD Digital</div>
+        <div class="small text-secondary text-truncate" id="sidebarYearInfo">TP 2026/2027 • Ganjil</div>
       </div>
     </div>
     <nav class="sidebar-menu" id="sidebarMenu"></nav>
@@ -800,9 +800,42 @@
     }
     window.appDelClass = async id => { await dbDelete("classes", id); await loadAllData(); renderPage("classes"); };
     function renderAcademicYears(el) {
-      el.innerHTML = `<div class="card p-3">${canWrite() ? `<form id="frmAY" class="row g-2 align-items-end mb-3 pb-3 border-bottom"><div class="col-md-4"><label class="form-label small">Kode Tahun</label><input type="text" id="ay_k" class="form-control form-control-sm" placeholder="2027/2028" required /></div><div class="col-md-3"><label class="form-label small">Semester</label><select id="ay_s" class="form-select form-select-sm"><option>Ganjil</option><option>Genap</option></select></div><div class="col-md-3"><button class="btn btn-sm btn-navy w-100">Tambah</button></div></form>` : ""}<table class="table table-hover"><thead><tr><th>Tahun</th><th>Semester</th><th>Status</th></tr></thead><tbody>${state.academic_years.map(y => `<tr><td class="fw-semibold">${esc(y.kode_tahun)}</td><td>${esc(y.semester)}</td><td>${y.is_active ? `<span class="badge bg-success">Aktif</span>` : `<span class="badge bg-secondary">Nonaktif</span>`}</td></tr>`).join("")}</tbody></table></div>`;
-      document.getElementById("frmAY")?.addEventListener("submit", async e => { e.preventDefault(); await dbInsert("academic_years", { kode_tahun: document.getElementById("ay_k").value, semester: document.getElementById("ay_s").value, is_active: false }); await loadAllData(); renderAcademicYears(el); toast("success","Ditambahkan"); });
+      el.innerHTML = `<div class="card p-3">${canWrite() ? `<form id="frmAY" class="row g-2 align-items-end mb-3 pb-3 border-bottom"><div class="col-md-4"><label class="form-label small">Kode Tahun</label><input type="text" id="ay_k" class="form-control form-control-sm" placeholder="2027/2028" required /></div><div class="col-md-3"><label class="form-label small">Semester</label><select id="ay_s" class="form-select form-select-sm"><option>Ganjil</option><option>Genap</option></select></div><div class="col-md-3"><button class="btn btn-sm btn-navy w-100">Tambah</button></div></form>` : ""}<div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>Tahun</th><th>Semester</th><th>Status</th>${isAdmin() ? `<th class="text-end">Aksi</th>` : ""}</tr></thead><tbody>${state.academic_years.map(y => `<tr><td class="fw-semibold">${esc(y.kode_tahun)}</td><td>${esc(y.semester)}</td><td>${y.is_active ? `<span class="badge bg-success">Aktif</span>` : `<span class="badge bg-secondary">Nonaktif</span>`}</td>${isAdmin() ? `<td class="text-end">${y.is_active ? `<span class="small text-muted">Sedang aktif</span>` : `<button class="btn btn-sm btn-outline-success" onclick="window.appActivateAY('${y.id}')"><i class="bi bi-check2-circle me-1"></i>Aktifkan</button>`}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>`;
+      document.getElementById("frmAY")?.addEventListener("submit", async e => {
+        e.preventDefault();
+        try {
+          loading(true, "Menambah tahun pelajaran...");
+          await dbInsert("academic_years", { kode_tahun: document.getElementById("ay_k").value.trim(), semester: document.getElementById("ay_s").value, is_active: false });
+          await loadAllData();
+          renderAcademicYears(el);
+          toast("success", "Ditambahkan");
+        } catch (err) {
+          Swal.fire("Gagal", err.message || String(err), "error");
+        } finally { loading(false); }
+      });
     }
+    window.appActivateAY = async (ayId) => {
+      const target = state.academic_years.find(y => y.id === ayId);
+      if (!target) return;
+      loading(true, "Mengaktifkan periode TP...");
+      try {
+        for (const y of state.academic_years) {
+          await dbUpdate("academic_years", y.id, { is_active: y.id === ayId });
+        }
+        if (state.school?.id) {
+          await dbUpdate("schools", state.school.id, {
+            tahun_pelajaran_aktif: target.kode_tahun,
+            semester_aktif: target.semester
+          });
+        }
+        await logActivity("Aktifkan TP", "Tahun Pelajaran", `TP ${target.kode_tahun} • ${target.semester}`);
+        await loadAllData();
+        renderPage(state.currentPage);
+        toast("success", `Periode aktif: TP ${target.kode_tahun} • ${target.semester}`);
+      } catch (err) {
+        Swal.fire("Gagal", err.message || String(err), "error");
+      } finally { loading(false); }
+    };
     function renderHistory(el) { el.innerHTML = `<div class="card p-3"><table class="table table-hover"><thead><tr><th>Siswa</th><th>Kelas</th><th>Tgl Masuk</th><th>Status</th></tr></thead><tbody>${state.student_enrollments.map(e => `<tr><td class="fw-semibold">${esc(state.students.find(s=>s.id===e.student_id)?.nama_lengkap||"-")}</td><td>${esc(getClassName(e.class_id))}</td><td>${fmtDate(e.tanggal_masuk)}</td><td><span class="badge ${e.is_active?"bg-success":"bg-secondary"}">${esc(e.status_enrollment)}</span></td></tr>`).join("") || `<tr><td colspan="4" class="text-center text-muted">Belum ada riwayat.</td></tr>`}</tbody></table></div>`; }
     function renderPromotion(el) {
       el.innerHTML = `<div class="card p-3"><div class="row g-2 mb-3"><div class="col-md-4"><label class="form-label small">Kelas Asal</label><select id="prm_f" class="form-select form-select-sm"><option value="">-- Pilih --</option>${state.classes.map(c=>`<option value="${c.id}">${esc(c.nama_kelas)}</option>`).join("")}</select></div><div class="col-md-4"><label class="form-label small">Kelas Tujuan</label><select id="prm_t" class="form-select form-select-sm"><option value="">-- Pilih --</option>${state.classes.map(c=>`<option value="${c.id}">${esc(c.nama_kelas)}</option>`).join("")}</select></div><div class="col-md-4 d-flex align-items-end"><button class="btn btn-sm btn-navy w-100" id="btnPrm" ${canWrite()?"":"disabled"}>Proses Kenaikan</button></div></div><div id="prm_l" class="small text-muted">Pilih kelas asal.</div></div>`;
@@ -886,8 +919,103 @@
     window.appPrintSingle = (id) => { state.currentPage = "print"; renderSidebar(); renderPrintPage(document.getElementById("mainContent"), id); };
     function renderSettings(el) {
       const sc = state.school || {};
-      el.innerHTML = `<div class="card p-4"><form id="frmSc" class="row g-3"><div class="col-md-6"><label class="form-label small fw-semibold">Nama Sekolah</label><input type="text" id="sc_n" class="form-control" value="${esc(sc.nama_sekolah||"")}" ${isAdmin()?"":"disabled"}/></div><div class="col-md-3"><label class="form-label small fw-semibold">NPSN</label><input type="text" id="sc_p" class="form-control" value="${esc(sc.npsn||"")}" ${isAdmin()?"":"disabled"}/></div><div class="col-md-3"><label class="form-label small fw-semibold">Jenjang</label><select id="sc_j" class="form-select" ${isAdmin()?"":"disabled"}>${["SD","MI","SMP","MTs"].map(j=>`<option ${sc.jenjang===j?"selected":""}>${j}</option>`).join("")}</select></div><div class="col-12"><label class="form-label small fw-semibold">Alamat</label><input type="text" id="sc_a" class="form-control" value="${esc(sc.alamat||"")}" ${isAdmin()?"":"disabled"}/></div><div class="col-md-4"><label class="form-label small fw-semibold">Kepala Sekolah</label><input type="text" id="sc_k" class="form-control" value="${esc(sc.nama_kepala_sekolah||"")}" ${isAdmin()?"":"disabled"}/></div><div class="col-md-4"><label class="form-label small fw-semibold">NIP</label><input type="text" id="sc_ni" class="form-control" value="${esc(sc.nip_kepala_sekolah||"")}" ${isAdmin()?"":"disabled"}/></div><div class="col-md-4"><label class="form-label small fw-semibold">Tahun Pelajaran</label><input type="text" id="sc_tp" class="form-control" value="${esc(sc.tahun_pelajaran_aktif||"2026/2027")}" ${isAdmin()?"":"disabled"}/></div>${isAdmin()?`<div class="col-12"><button class="btn btn-navy">Simpan Pengaturan</button></div>`:""}</form></div>`;
-      document.getElementById("frmSc")?.addEventListener("submit", async e => { e.preventDefault(); const pay={nama_sekolah:document.getElementById("sc_n").value,npsn:document.getElementById("sc_p").value,jenjang:document.getElementById("sc_j").value,alamat:document.getElementById("sc_a").value,nama_kepala_sekolah:document.getElementById("sc_k").value,nip_kepala_sekolah:document.getElementById("sc_ni").value,tahun_pelajaran_aktif:document.getElementById("sc_tp").value}; if(sc.id) await dbUpdate("schools",sc.id,pay); else await dbInsert("schools",pay); await loadAllData(); toast("success","Pengaturan disimpan"); });
+      const currentTP = sc.tahun_pelajaran_aktif || "2026/2027";
+      const currentSem = sc.semester_aktif || "Ganjil";
+      const tpChoices = [...new Set([currentTP, ...state.academic_years.map(y => y.kode_tahun)].filter(Boolean))];
+      const disabledAttr = isAdmin() ? "" : "disabled";
+      el.innerHTML = `<div class="card p-4">
+        <form id="frmSc" class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Nama Sekolah</label>
+            <input type="text" id="sc_n" class="form-control" value="${esc(sc.nama_sekolah || "")}" ${disabledAttr} />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold">NPSN</label>
+            <input type="text" id="sc_p" class="form-control" value="${esc(sc.npsn || "")}" ${disabledAttr} />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold">Jenjang</label>
+            <select id="sc_j" class="form-select" ${disabledAttr}>${["SD","MI","SMP","MTs"].map(j => `<option ${sc.jenjang === j ? "selected" : ""}>${j}</option>`).join("")}</select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Alamat</label>
+            <input type="text" id="sc_a" class="form-control" value="${esc(sc.alamat || "")}" ${disabledAttr} />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Kepala Sekolah</label>
+            <input type="text" id="sc_k" class="form-control" value="${esc(sc.nama_kepala_sekolah || "")}" ${disabledAttr} />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">NIP</label>
+            <input type="text" id="sc_ni" class="form-control" value="${esc(sc.nip_kepala_sekolah || "")}" ${disabledAttr} />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Tahun Pelajaran Aktif</label>
+            <input type="text" id="sc_tp" class="form-control" list="sc_tp_list" value="${esc(currentTP)}" placeholder="Contoh: 2026/2027" required ${disabledAttr} />
+            <datalist id="sc_tp_list">${tpChoices.map(tp => `<option value="${esc(tp)}"></option>`).join("")}</datalist>
+            <div class="form-text">Pilih dari daftar atau ketik periode baru (misal: 2025/2026, 2027/2028).</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Semester Aktif (Ganjil / Genap)</label>
+            <select id="sc_sm" class="form-select" ${disabledAttr}>
+              <option value="Ganjil" ${currentSem === "Ganjil" ? "selected" : ""}>Ganjil</option>
+              <option value="Genap" ${currentSem === "Genap" ? "selected" : ""}>Genap</option>
+            </select>
+            <div class="form-text">Ditampilkan di sidebar sebagai: <strong id="sc_preview_tp">TP ${esc(currentTP)} • ${esc(currentSem)}</strong></div>
+          </div>
+          ${isAdmin() ? `<div class="col-12"><button type="submit" class="btn btn-navy"><i class="bi bi-save me-1"></i>Simpan Pengaturan</button></div>` : `<div class="col-12"><div class="alert alert-secondary py-2 small mb-0">Hanya Administrator yang dapat mengubah pengaturan sekolah.</div></div>`}
+        </form>
+      </div>`;
+      const updatePreview = () => {
+        const tp = document.getElementById("sc_tp")?.value.trim() || "2026/2027";
+        const sm = document.getElementById("sc_sm")?.value || "Ganjil";
+        const prev = document.getElementById("sc_preview_tp");
+        if (prev) prev.textContent = `TP ${tp} • ${sm}`;
+      };
+      document.getElementById("sc_tp")?.addEventListener("input", updatePreview);
+      document.getElementById("sc_sm")?.addEventListener("change", updatePreview);
+      document.getElementById("frmSc")?.addEventListener("submit", async e => {
+        e.preventDefault();
+        const tp = document.getElementById("sc_tp").value.trim();
+        const sm = document.getElementById("sc_sm").value;
+        if (!tp) return Swal.fire("Validasi", "Tahun Pelajaran wajib diisi.", "warning");
+        const pay = {
+          nama_sekolah: document.getElementById("sc_n").value.trim(),
+          npsn: document.getElementById("sc_p").value.trim(),
+          jenjang: document.getElementById("sc_j").value,
+          alamat: document.getElementById("sc_a").value.trim(),
+          nama_kepala_sekolah: document.getElementById("sc_k").value.trim(),
+          nip_kepala_sekolah: document.getElementById("sc_ni").value.trim(),
+          tahun_pelajaran_aktif: tp,
+          semester_aktif: sm
+        };
+        loading(true, "Menyimpan pengaturan sekolah...");
+        try {
+          if (sc.id) await dbUpdate("schools", sc.id, pay);
+          else await dbInsert("schools", pay);
+
+          // Sinkronkan status aktif pada tabel academic_years jika periode cocok (non-blocking)
+          try {
+            const match = state.academic_years.find(y => y.kode_tahun === tp && y.semester === sm);
+            if (match) {
+              for (const y of state.academic_years) {
+                if (y.is_active !== (y.id === match.id)) {
+                  await dbUpdate("academic_years", y.id, { is_active: y.id === match.id });
+                }
+              }
+            }
+          } catch (_) {}
+
+          await logActivity("Ubah Pengaturan", "Pengaturan Sekolah", `${pay.nama_sekolah} — TP ${tp} • ${sm}`);
+          await loadAllData();
+          renderSettings(el);
+          toast("success", `Pengaturan disimpan (TP ${tp} • ${sm})`);
+        } catch (err) {
+          Swal.fire("Gagal Menyimpan", err.message || String(err), "error");
+        } finally {
+          loading(false);
+        }
+      });
     }
     function renderUsers(el) {
       el.innerHTML = `<div class="card p-3"><table class="table table-hover"><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>${state.profiles.map(p=>`<tr><td class="fw-semibold">${esc(p.nama_lengkap)}</td><td>${esc(p.email)}</td><td><select class="form-select form-select-sm w-auto" onchange="window.appRole('${p.id}',this.value)">${["Administrator","Operator","Kepala Sekolah","Viewer"].map(r=>`<option ${p.role===r?"selected":""}>${r}</option>`).join("")}</select></td><td><span class="badge ${p.is_active?"bg-success":"bg-secondary"}">${p.is_active?"Aktif":"Nonaktif"}</span></td></tr>`).join("")}</tbody></table></div>`;
