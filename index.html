@@ -900,6 +900,13 @@
       document.getElementById("bUp").onchange = async e => { const f=e.target.files[0]; if(!f) return; const j=JSON.parse(await f.text()); if(!j.data) return Swal.fire("Invalid","Format JSON salah","error"); if(!IS_SUPABASE){localDB={...localDB,...j.data};saveLocalDB();await loadAllData();renderDashboard(document.getElementById("mainContent"));toast("success","Restore lokal berhasil");}else Swal.fire("Info","Untuk Supabase produksi, gunakan fitur import bertahap / SQL Editor agar constraint aman.","info"); };
     }
 
+    async function getProfile(id) {
+      const { data, error } = await sb.from("profiles").select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data || !data.is_active) { await sb.auth.signOut(); throw new Error("Akun belum diaktifkan. Minta Administrator mengaktifkannya."); }
+      return data;
+    }
+
     function setAuthUI(user, profile) {
       state.user = user; state.profile = profile;
       document.getElementById("loginScreen").style.display = "none";
@@ -914,8 +921,8 @@
       try {
         const { data, error } = await sb.auth.signInWithPassword({ email: document.getElementById("loginEmail").value.trim(), password: document.getElementById("loginPassword").value });
         if (error) throw error;
-        const { data: prof } = await sb.from("profiles").select("*").eq("id", data.user.id).single();
-        await loadAllData(); setAuthUI(data.user, prof || { nama_lengkap: data.user.email, role: "Viewer" });
+        const prof = await getProfile(data.user.id);
+        await loadAllData(); setAuthUI(data.user, prof);
       } catch (err) { Swal.fire("Login Gagal", err.message, "error"); } finally { loading(false); }
     };
     document.getElementById("btnEnterDemo").onclick = async () => { await loadAllData(); setAuthUI({ id: "demo-admin", email: "admin@sdn1pandak.sch.id" }, { id: "demo-admin", nama_lengkap: "Tego Nurdiyanto", role: "Administrator", is_active: true }); };
@@ -930,8 +937,8 @@
       document.getElementById("demoLoginHint").style.display = "none";
       sb.auth.getSession().then(async ({ data: { session } }) => {
         if (session) {
-          const { data: prof } = await sb.from("profiles").select("*").eq("id", session.user.id).single();
-          await loadAllData(); setAuthUI(session.user, prof || { nama_lengkap: session.user.email, role: "Viewer" });
+          let prof; try { prof = await getProfile(session.user.id); } catch (e) { Swal.fire("Tidak bisa masuk", e.message, "error"); return; }
+          await loadAllData(); setAuthUI(session.user, prof);
         }
       });
     } else {
