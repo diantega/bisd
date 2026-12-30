@@ -138,7 +138,7 @@
         <div class="login-logo"><i class="bi bi-journal-bookmark-fill"></i></div>
         <h4 class="fw-bold mb-1" style="color:var(--navy)">Buku Induk Digital</h4>
         <span class="text-muted d-block fs-3">Jenjang Pendidikan Dasar dan Menengah</span>
-        <div class="mt-2" id="loginModeBadge"></div>
+        <div class="mt-2 d-none" id="loginModeBadge"></div>
       </div>
 
       <form id="loginForm">
@@ -201,7 +201,7 @@
           <small class="text-muted d-none d-sm-inline" id="pageSubtitle">Ringkasan data buku induk siswa</small>
         </div>
       </div>
-      <span id="storageStatusBadge" class="badge-mode bg-warning text-dark">
+      <span id="storageStatusBadge" class="badge-mode bg-warning text-dark d-none">
         <i class="bi bi-hdd me-1"></i> Mode Lokal Demo
       </span>
     </header>
@@ -1059,9 +1059,9 @@
     document.getElementById("sidebarBackdrop").onclick = () => { document.getElementById("sidebar").classList.remove("open"); document.getElementById("sidebarBackdrop").classList.remove("open"); };
 
     if (IS_SUPABASE) {
-      document.getElementById("storageStatusBadge").className = "badge-mode bg-success text-white";
-      document.getElementById("storageStatusBadge").innerHTML = `<i class="bi bi-cloud-check-fill me-1"></i> Terhubung ke Supabase`;
-      document.getElementById("loginModeBadge").innerHTML = `<span class="badge bg-success">Terhubung ke Supabase</span>`;
+      document.getElementById("storageStatusBadge").className = "badge-mode bg-success text-white d-none";
+      document.getElementById("storageStatusBadge").innerHTML = ``;
+      document.getElementById("loginModeBadge").innerHTML = ``;
       document.getElementById("demoLoginHint").style.display = "none";
       sb.auth.getSession().then(async ({ data: { session } }) => {
         if (session) {
