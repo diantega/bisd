@@ -124,6 +124,13 @@
       .print-sheet { border: none !important; box-shadow: none !important; margin: 0 !important; padding: 0 !important; max-width: 100% !important; }
       @page { margin: 12mm; }
     }
+    .login-logo img,
+    .brand-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: inherit;
+    }
   </style>
 </head>
 <body>
@@ -480,6 +487,27 @@
       try { await dbInsert("activity_logs", { user_id: state.user?.id || null, user_email: state.user?.email || "demo@local", aksi, modul, detail }); } catch (e) {}
     }
 
+    const LOGO_CACHE_KEY = "BISD_SCHOOL_LOGO_CACHE_V1";
+    const DEFAULT_LOGIN_LOGO = `<i class="bi bi-journal-bookmark-fill"></i>`;
+    const DEFAULT_BRAND_LOGO = `<i class="bi bi-journal-bookmark-fill"></i>`;
+    
+    function applySchoolBranding(logoUrl = null) {
+      const url = logoUrl || state.school?.logo_url || localStorage.getItem(LOGO_CACHE_KEY) || "";
+      const loginLogo = document.querySelector("#loginScreen .login-logo");
+      const brandIcon = document.querySelector(".sidebar .brand-icon");
+    
+      if (loginLogo) {
+        loginLogo.innerHTML = url
+          ? `<img src="${esc(url)}" alt="Logo Sekolah" />`
+          : DEFAULT_LOGIN_LOGO;
+      }
+      if (brandIcon) {
+        brandIcon.innerHTML = url
+          ? `<img src="${esc(url)}" alt="Logo Sekolah" />`
+          : DEFAULT_BRAND_LOGO;
+      }
+    }
+    
     async function loadAllData() {
       loading(true, "Menyinkronkan data Buku Induk...");
       try {
@@ -921,10 +949,28 @@
       const sc = state.school || {};
       const currentTP = sc.tahun_pelajaran_aktif || "2026/2027";
       const currentSem = sc.semester_aktif || "Ganjil";
+      const currentLogo = sc.logo_url || localStorage.getItem(LOGO_CACHE_KEY) || "";
       const tpChoices = [...new Set([currentTP, ...state.academic_years.map(y => y.kode_tahun)].filter(Boolean))];
       const disabledAttr = isAdmin() ? "" : "disabled";
+    
       el.innerHTML = `<div class="card p-4">
         <form id="frmSc" class="row g-3">
+          <div class="col-12">
+            <label class="form-label small fw-semibold">Logo Sekolah</label>
+            <div class="d-flex flex-wrap align-items-center gap-3 p-3 border rounded bg-light">
+              <div id="sc_logo_preview_box" class="d-flex align-items-center justify-content-center border rounded bg-white" style="width:76px;height:76px;overflow:hidden;">
+                ${currentLogo
+                  ? `<img id="sc_logo_preview" src="${esc(currentLogo)}" alt="Preview Logo" style="width:100%;height:100%;object-fit:contain;" />`
+                  : `<i id="sc_logo_placeholder" class="bi bi-journal-bookmark-fill fs-2 text-secondary"></i><img id="sc_logo_preview" src="" alt="Preview Logo" class="d-none" style="width:100%;height:100%;object-fit:contain;" />`}
+              </div>
+              <div class="flex-grow-1" style="min-width:220px;">
+                <input type="file" id="sc_logo_file" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" ${disabledAttr} />
+                <input type="hidden" id="sc_logo_url" value="${esc(sc.logo_url || "")}" />
+                <div class="form-text">Format JPG/PNG/WebP, maks. 2 MB. Akan tampil di halaman login, sidebar, dan kop cetak.</div>
+                ${isAdmin() ? `<button type="button" class="btn btn-sm btn-outline-danger mt-1" id="btnRemoveLogo">Hapus Logo</button>` : ""}
+              </div>
+            </div>
+          </div>
           <div class="col-md-6">
             <label class="form-label small fw-semibold">Nama Sekolah</label>
             <input type="text" id="sc_n" class="form-control" value="${esc(sc.nama_sekolah || "")}" ${disabledAttr} />
@@ -966,6 +1012,39 @@
           ${isAdmin() ? `<div class="col-12"><button type="submit" class="btn btn-navy"><i class="bi bi-save me-1"></i>Simpan Pengaturan</button></div>` : `<div class="col-12"><div class="alert alert-secondary py-2 small mb-0">Hanya Administrator yang dapat mengubah pengaturan sekolah.</div></div>`}
         </form>
       </div>`;
+    
+      const setPreview = (url) => {
+        const img = document.getElementById("sc_logo_preview");
+        const ph = document.getElementById("sc_logo_placeholder");
+        if (url) {
+          img.src = url;
+          img.classList.remove("d-none");
+          if (ph) ph.classList.add("d-none");
+        } else {
+          img.src = "";
+          img.classList.add("d-none");
+          if (ph) ph.classList.remove("d-none");
+        }
+      };
+    
+      document.getElementById("sc_logo_file")?.addEventListener("change", e => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        if (f.size > 2 * 1024 * 1024) {
+          e.target.value = "";
+          return toast("error", "Ukuran logo maks. 2 MB");
+        }
+        const reader = new FileReader();
+        reader.onload = () => setPreview(reader.result);
+        reader.readAsDataURL(f);
+      });
+    
+      document.getElementById("btnRemoveLogo")?.addEventListener("click", () => {
+        document.getElementById("sc_logo_file").value = "";
+        document.getElementById("sc_logo_url").value = "";
+        setPreview("");
+      });
+    
       const updatePreview = () => {
         const tp = document.getElementById("sc_tp")?.value.trim() || "2026/2027";
         const sm = document.getElementById("sc_sm")?.value || "Ganjil";
@@ -974,27 +1053,41 @@
       };
       document.getElementById("sc_tp")?.addEventListener("input", updatePreview);
       document.getElementById("sc_sm")?.addEventListener("change", updatePreview);
+    
       document.getElementById("frmSc")?.addEventListener("submit", async e => {
         e.preventDefault();
         const tp = document.getElementById("sc_tp").value.trim();
         const sm = document.getElementById("sc_sm").value;
         if (!tp) return Swal.fire("Validasi", "Tahun Pelajaran wajib diisi.", "warning");
-        const pay = {
-          nama_sekolah: document.getElementById("sc_n").value.trim(),
-          npsn: document.getElementById("sc_p").value.trim(),
-          jenjang: document.getElementById("sc_j").value,
-          alamat: document.getElementById("sc_a").value.trim(),
-          nama_kepala_sekolah: document.getElementById("sc_k").value.trim(),
-          nip_kepala_sekolah: document.getElementById("sc_ni").value.trim(),
-          tahun_pelajaran_aktif: tp,
-          semester_aktif: sm
-        };
+    
         loading(true, "Menyimpan pengaturan sekolah...");
         try {
+          let logoUrl = document.getElementById("sc_logo_url").value.trim() || null;
+          const logoFile = document.getElementById("sc_logo_file")?.files?.[0];
+          if (logoFile) {
+            const prefix = (document.getElementById("sc_p").value.trim() || "sekolah");
+            const up = await uploadFile("school-logos", logoFile, prefix);
+            logoUrl = up?.url || null;
+          }
+    
+          const pay = {
+            nama_sekolah: document.getElementById("sc_n").value.trim(),
+            npsn: document.getElementById("sc_p").value.trim(),
+            jenjang: document.getElementById("sc_j").value,
+            alamat: document.getElementById("sc_a").value.trim(),
+            nama_kepala_sekolah: document.getElementById("sc_k").value.trim(),
+            nip_kepala_sekolah: document.getElementById("sc_ni").value.trim(),
+            tahun_pelajaran_aktif: tp,
+            semester_aktif: sm,
+            logo_url: logoUrl
+          };
+    
           if (sc.id) await dbUpdate("schools", sc.id, pay);
           else await dbInsert("schools", pay);
-
-          // Sinkronkan status aktif pada tabel academic_years jika periode cocok (non-blocking)
+    
+          if (logoUrl) localStorage.setItem(LOGO_CACHE_KEY, logoUrl);
+          else localStorage.removeItem(LOGO_CACHE_KEY);
+    
           try {
             const match = state.academic_years.find(y => y.kode_tahun === tp && y.semester === sm);
             if (match) {
@@ -1005,9 +1098,10 @@
               }
             }
           } catch (_) {}
-
+    
           await logActivity("Ubah Pengaturan", "Pengaturan Sekolah", `${pay.nama_sekolah} — TP ${tp} • ${sm}`);
           await loadAllData();
+          applySchoolBranding(logoUrl || "");
           renderSettings(el);
           toast("success", `Pengaturan disimpan (TP ${tp} • ${sm})`);
         } catch (err) {
@@ -1045,7 +1139,7 @@
     document.getElementById("loginForm").onsubmit = async e => {
       e.preventDefault();
       if (!IS_SUPABASE) return Swal.fire("Mode Demo", "SUPABASE_URL belum diisi. Klik 'Masuk Mode Demo' di bawah.", "info");
-      loading(true, "Login Supabase...");
+      loading(true, "Login Sistem...");
       try {
         const { data, error } = await sb.auth.signInWithPassword({ email: document.getElementById("loginEmail").value.trim(), password: document.getElementById("loginPassword").value });
         if (error) throw error;
